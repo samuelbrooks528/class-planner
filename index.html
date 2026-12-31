@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Class Planner</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&family=IM+Fell+English+SC&display=swap">
+<meta name="claude:search" content="A weekly lesson planner for teachers. Write lessons for each class period, move them forward a school day, copy them, search them and print the week. A simple grid of periods by weekdays.">
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1f2a2e;--mute:#66747a;--line:#d9d6cc;--acc:#1f6f5f;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151a1c;--card:#1f2628;--ink:#e8ecea;--mute:#9aa8ac;--line:#354043;--acc:#6fc3ae;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151a1c;--card:#1f2628;--ink:#e8ecea;--mute:#9aa8ac;--line:#354043;--acc:#6fc3ae;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;padding:16px;background:var(--bg);color:var(--ink);font:15px/1.4 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}h1{font-size:20px;margin:0 auto 0 0}
+button,input,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:7px 10px}button{cursor:pointer}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:760px;table-layout:fixed}
+th,td{border:1px solid var(--line);vertical-align:top;padding:4px}th{font-size:13px;color:var(--mute)}th:first-child{width:100px}
+td button{width:100%;min-height:76px;text-align:left;border:0;overflow-wrap:anywhere}td b{display:block;color:var(--acc)}td small{color:var(--mute);white-space:pre-line}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;width:min(560px,94vw)}
+label{display:block;font-size:13px;color:var(--mute);margin-top:8px}dialog input,dialog textarea{width:100%;background:var(--bg)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}#status{color:var(--mute);font-size:13px}
+@media print{header input,header button,#status{display:none}body,td button{background:#fff;color:#000}table{min-width:0}}
+
+:root{--bg:#d9c39a;--card:#f1e3c2;--ink:#3b2a1a;--mute:#765c3e;--line:#8a6a45;--acc:#7a2e1d}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1d160f;--card:#2c2217;--ink:#eadcbc;--mute:#b7a27d;--line:#7d6444;--acc:#e0a466}}
+:root[data-theme="dark"]{--bg:#1d160f;--card:#2c2217;--ink:#eadcbc;--mute:#b7a27d;--line:#7d6444;--acc:#e0a466}
+body{font:17px/1.4 'IM Fell English',Georgia,serif;min-height:100vh;background:radial-gradient(ellipse at center,transparent 45%,rgba(80,45,10,.35)),repeating-linear-gradient(0deg,transparent 0 47px,rgba(110,80,40,.1) 47px 48px),repeating-linear-gradient(90deg,transparent 0 47px,rgba(110,80,40,.1) 47px 48px),var(--bg)}
+header{border-bottom:4px double var(--line);padding-bottom:10px}
+h1,th,dialog>b{font-family:'IM Fell English SC',Georgia,serif;font-weight:400;letter-spacing:.05em}h1{font-size:30px;color:var(--acc)}
+.wrap{background:var(--card);border:6px double var(--line);padding:6px;box-shadow:0 6px 24px rgba(50,25,5,.35)}
+th{font-size:17px;color:var(--ink)}button,input,textarea{border-radius:2px}td button{background:transparent}td button:hover{background:rgba(138,106,69,.18)}
+td b{font-weight:400;font-size:18px}td small{display:block}td i{display:block;font-size:14px;border-bottom:1px solid var(--line)}
+.unit{text-align:left!important;font-size:21px;color:var(--acc);padding-top:12px}
+dialog{border:6px double var(--line);border-radius:2px}dialog::backdrop{background:rgba(30,18,5,.6)}
+@media print{body,td button,.wrap{background:#fff;box-shadow:none}}
+</style></head><body>
+<header><h1 id="head">✦ Class Planner ✦</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in with Google</button><input id="q" type="search" placeholder="Search lessons"></header>
+<div id="status">Loading…</div><div class="wrap"><table id="grid"></table></div>
+<dialog id="dlg"><b id="dt"></b><div id="fields"></div><datalist id="ul"></datalist>
+<div class="row"><button id="save">Save</button><button id="bump">Bump forward a day</button><button id="del">Delete</button><button id="close">Close</button></div>
+<label>Copy to date<input type="date" id="cd"></label><div class="row"><button id="copy">Copy</button></div></dialog>
+<dialog id="pd"><label>Period names, one per line<textarea id="pt" rows="8"></textarea></label><div class="row"><button id="ps">Save</button><button id="pc">Close</button></div></dialog>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+const $=i=>document.getElementById(i),F=[['title','Lesson title'],['unit','Unit'],['obj','Objective'],['std','Standards'],['act','Activities'],['mat','Materials and links'],['note','Assessment and reflection']];
+let byUnit=false,data={},col=null,ready=false,cur,start=monday(new Date());
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parse(s){return new Date(s+'T12:00')}
+function add(d,n){const x=new Date(d);x.setDate(x.getDate()+n);return x}
+function monday(d){const x=new Date(d);x.setHours(12,0,0,0);return add(x,x.getDay()===6?2:1-x.getDay())}
+function nextDay(s){let d=add(parse(s),1);while(d.getDay()%6===0)d=add(d,1);return iso(d)}
+const periods=()=>data.settings?.periods||['Period 1','Period 2','Period 3','Period 4','Period 5','Period 6'];
+const short=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+function el(t,text){const e=document.createElement(t);if(text!=null)e.textContent=text;return e}
+function render(){
+ const g=$('grid'),q=$('q').value.trim().toLowerCase();g.textContent='';g.style.tableLayout=byUnit||q?'auto':'fixed';
+ const unitOf=k=>(data[k].unit||'').trim(),keys=Object.keys(data).filter(k=>k!=='settings').sort(),names=[...new Set(keys.map(unitOf))].filter(Boolean).sort();
+ $('ul').replaceChildren(...names.map(n=>{const o=el('option');o.value=n;return o}));
+ $('units').textContent=byUnit?'By week':'By unit';
+ const cell=(tr,k)=>{const l=data[k],b=el('button');if(l){if(l.unit)b.append(el('i',l.unit));b.append(el('b',l.title||'Untitled'),el('small',l.obj||''))}else b.append(el('small','+'));b.onclick=()=>open(k);const td=el('td');td.append(b);tr.append(td)};
+ if(q){Object.keys(data).filter(k=>k!=='settings'&&F.some(f=>(data[k][f[0]]||'').toLowerCase().includes(q))).sort().forEach(k=>{const [d,p]=k.split('_'),tr=el('tr');tr.append(el('th',short(parse(d))+' · '+(periods()[p]||'')));cell(tr,k);g.append(tr)});return}
+ if(byUnit){[...names,''].forEach(u=>{const list=keys.filter(k=>unitOf(k)===u);if(!list.length)return;
+  const h=el('tr'),t=el('th',(u||'No unit yet')+' ('+list.length+')');t.colSpan=2;t.className='unit';h.append(t);g.append(h);
+  list.forEach(k=>{const [d,p]=k.split('_'),tr=el('tr');tr.append(el('th',short(parse(d))+' · '+(periods()[p]||'')));cell(tr,k);g.append(tr)})});
+  if(!keys.length)g.append(el('caption','No lessons yet. Add one in the week view.'));return}
+ const h=el('tr');h.append(el('th',''));for(let i=0;i<5;i++)h.append(el('th',short(add(start,i))));g.append(h);
+ periods().forEach((n,p)=>{const tr=el('tr');tr.append(el('th',n));for(let i=0;i<5;i++)cell(tr,iso(add(start,i))+'_'+p);g.append(tr)});
+}
+function open(k){if(!ready)return;cur=k;const [d,p]=k.split('_');$('dt').textContent=short(parse(d))+' · '+(periods()[p]||'');
+ F.forEach(f=>$('f_'+f[0]).value=data[k]?.[f[0]]||'');$('cd').value='';$('del').textContent='Delete';$('dlg').showModal()}
+F.forEach(([id,name])=>{const l=el('label',name),i=el(id==='title'||id==='std'||id==='unit'?'input':'textarea');i.id='f_'+id;if(id==='unit'){i.setAttribute('list','ul');i.placeholder='Type a new unit or pick one'}l.append(i);$('fields').append(l)});
+const form=()=>Object.fromEntries(F.map(f=>[f[0],$('f_'+f[0]).value]));
+async function put(k,v){
+ try{if(col){v?await col.doc(k).set(v):await col.doc(k).delete()}
+  if(v)data[k]=v;else delete data[k];
+  render();return true}catch(e){$('status').textContent='That change did not save. Please try again.';$('dlg').close();return false}}
+$('save').onclick=async()=>{if(await put(cur,form()))$('dlg').close()};
+$('close').onclick=()=>$('dlg').close();
+$('del').onclick=async e=>{if(e.target.textContent==='Delete'){e.target.textContent='Tap again to delete';return}if(await put(cur,null))$('dlg').close()};
+$('bump').onclick=async()=>{const [d,p]=cur.split('_'),chain=[[d,form()]];let n=nextDay(d);while(data[n+'_'+p]){chain.push([n,data[n+'_'+p]]);n=nextDay(n)}
+ for(let i=chain.length-1;i>=0;i--)if(!await put(nextDay(chain[i][0])+'_'+p,chain[i][1]))return;
+ if(await put(cur,null))$('dlg').close()};
+$('copy').onclick=async()=>{const d=$('cd').value;if(!d)return;const k=d+'_'+cur.split('_')[1];
+ if([0,6].includes(parse(d).getDay())){$('copy').textContent='Pick a weekday';return}
+ if(data[k]){$('copy').textContent='That slot is full';return}
+ if(await put(k,form())){$('dlg').close()}};
+$('cd').oninput=()=>$('copy').textContent='Copy';
+$('prev').onclick=()=>{byUnit=false;start=add(start,-7);render()};$('next').onclick=()=>{byUnit=false;start=add(start,7);render()};$('today').onclick=()=>{$('q').value='';byUnit=false;start=monday(new Date());render()};
+$('q').oninput=render;
+$('units').onclick=()=>{byUnit=!byUnit;$('q').value='';render()};
+$('per').onclick=()=>{if(!ready)return;$('pt').value=periods().join('\n');$('pd').showModal()};
+$('pc').onclick=()=>$('pd').close();
+$('ps').onclick=async()=>{const p=$('pt').value.split('\n').map(s=>s.trim()).filter(Boolean);if(p.length&&await put('settings',{periods:p}))$('pd').close()};
+// PASTE YOUR FIREBASE CONFIG BETWEEN THE BRACES
+const firebaseConfig={
+ apiKey:"AIzaSyCJUjlLWixwEtu3Pgrq9QKXhPvJlgJxDcQ",
+ authDomain:"class-planner-b76f1.firebaseapp.com",
+ projectId:"class-planner-b76f1",
+ storageBucket:"class-planner-b76f1.firebasestorage.app",
+ messagingSenderId:"59715401931",
+ appId:"1:59715401931:web:16635f827714d840a7434e"
+};
+render();
+if(!window.firebase)$('status').textContent='Could not reach Firebase. Check your connection and refresh.';
+else if(!firebaseConfig.apiKey)$('status').textContent='Add your Firebase config to index.html to finish setup.';
+else{
+ firebase.initializeApp(firebaseConfig);
+ const auth=firebase.auth(),db=firebase.firestore();let stop=null;
+ $('auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>$('status').textContent='Sign-in failed: '+e.code);
+ auth.onAuthStateChanged(u=>{
+  if(stop)stop();stop=null;data={};ready=false;col=null;$('dlg').close();$('pd').close();render();
+  $('auth').textContent=u?'Sign out':'Sign in with Google';
+  if(!u){$('status').textContent='Sign in to see your lessons.';return}
+  $('status').textContent='Loading…';col=db.collection('users/'+u.uid+'/planner');
+  stop=col.onSnapshot({includeMetadataChanges:true},s=>{if(!ready&&s.metadata.fromCache&&!s.docs.length)return;data={};s.docs.forEach(x=>data[x.id]=x.data());ready=true;$('status').textContent='';render()},
+   e=>$('status').textContent='Could not load lessons: '+e.code);
+ });
+}
+</script></body></html>
