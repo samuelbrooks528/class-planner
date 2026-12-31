@@ -32,11 +32,13 @@ td b{font-weight:400;font-size:18px}td small{display:block}td i{display:block;fo
 dialog{border:6px double var(--line);border-radius:2px}dialog::backdrop{background:rgba(30,18,5,.6)}
 @media print{body,td button,.wrap{background:#fff;box-shadow:none}}
 </style></head><body>
-<header><h1 id="head">✦ Class Planner ✦</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in with Google</button><input id="q" type="search" placeholder="Search lessons"></header>
+<header><h1 id="head">✦ Class Planner ✦</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in</button><input id="q" type="search" placeholder="Search lessons"></header>
 <div id="status">Loading…</div><div class="wrap"><table id="grid"></table></div>
 <dialog id="dlg"><b id="dt"></b><div id="fields"></div><datalist id="ul"></datalist>
 <div class="row"><button id="save">Save</button><button id="bump">Bump forward a day</button><button id="del">Delete</button><button id="close">Close</button></div>
 <label>Copy to date<input type="date" id="cd"></label><div class="row"><button id="copy">Copy</button></div></dialog>
+<dialog id="ad"><b>Sign in to your planner</b><label>Email<input id="em" type="email" autocomplete="username"></label><label>Password (6 characters or more)<input id="pw" type="password" autocomplete="current-password"></label>
+<div class="row"><button id="in">Sign in</button><button id="new">Create account</button><button id="forgot">Forgot password</button><button id="ac">Close</button></div><p id="am" role="status"></p></dialog>
 <dialog id="pd"><label>Period names, one per line<textarea id="pt" rows="8"></textarea></label><div class="row"><button id="ps">Save</button><button id="pc">Close</button></div></dialog>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -106,10 +108,16 @@ else if(!firebaseConfig.apiKey)$('status').textContent='Add your Firebase config
 else{
  firebase.initializeApp(firebaseConfig);
  const auth=firebase.auth(),db=firebase.firestore();let stop=null;
- $('auth').onclick=()=>auth.currentUser?auth.signOut():auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>$('status').textContent='Sign-in failed: '+e.code);
+ $('auth').onclick=()=>{if(auth.currentUser)return auth.signOut();$('am').textContent='';$('ad').showModal()};
+ const go=async(fn,done)=>{$('am').textContent='Working…';try{await fn($('em').value.trim(),$('pw').value);$('am').textContent=done||'';if(!done)$('ad').close()}catch(e){$('am').textContent='That did not work: '+e.code}};
+ $('in').onclick=()=>go((e,p)=>auth.signInWithEmailAndPassword(e,p));
+ $('new').onclick=()=>go((e,p)=>auth.createUserWithEmailAndPassword(e,p));
+ $('forgot').onclick=()=>go(e=>auth.sendPasswordResetEmail(e),'If that account exists, a reset email is on its way.');
+ $('pw').onkeydown=e=>{if(e.key==='Enter')$('in').click()};
+ $('ac').onclick=()=>$('ad').close();
  auth.onAuthStateChanged(u=>{
-  if(stop)stop();stop=null;data={};ready=false;col=null;$('dlg').close();$('pd').close();render();
-  $('auth').textContent=u?'Sign out':'Sign in with Google';
+  if(stop)stop();stop=null;data={};ready=false;col=null;$('pw').value='';$('dlg').close();$('pd').close();render();
+  $('auth').textContent=u?'Sign out':'Sign in';
   if(!u){$('status').textContent='Sign in to see your lessons.';return}
   $('status').textContent='Loading…';col=db.collection('users/'+u.uid+'/planner');
   stop=col.onSnapshot({includeMetadataChanges:true},s=>{if(!ready&&s.metadata.fromCache&&!s.docs.length)return;data={};s.docs.forEach(x=>data[x.id]=x.data());ready=true;$('status').textContent='';render()},
