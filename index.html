@@ -50,7 +50,7 @@ button,input{background:rgba(245,230,195,.8);border-color:rgba(74,53,32,.55)}
 th,td{border:1px solid rgba(74,53,32,.55)}tr:first-child th{border-bottom:3px double var(--ink);padding:8px}
 @media print{body,.wrap{background:#fff}header::after{display:none}}
 td small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}select{font:inherit;width:100%;padding:7px;background:var(--card);color:var(--ink)}dialog textarea{min-height:90px}
-#links a{display:block;color:var(--acc);text-decoration:underline;margin-top:6px;overflow-wrap:anywhere}
+.fl{font-size:13px;color:var(--mute);margin-top:8px}.rich{min-height:90px;max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:15px;padding:7px 10px;margin-top:6px}.rich a{color:var(--acc);text-decoration:underline;cursor:pointer}.fl .row{margin-top:6px}.fl .row input{flex:1;width:auto;min-width:130px}
 </style></head><body>
 <header><h1 id="head">Class Planner</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in</button><button id="imp">Import</button><input id="q" type="search" placeholder="Search lessons"></header>
 <div id="status">Loading…</div><div class="wrap"><table id="grid"></table></div>
@@ -171,13 +171,22 @@ $('igo').onclick=async()=>{const file=$('file').files[0];if(!file){$('im').textC
  $('igo').disabled=false};
 // links: "[text](url)" or a bare address
 const LINK=/\[([^\]\n]+)\]\((https?:\/\/(?:[^\s()]|\([^\s()]*\))+)\)|(https?:\/\/[^\s<>"]+)/g;
-const linkBox=el('div');linkBox.id='links';$('f_mat').parentElement.after(linkBox);
-function showLinks(){const found=[...($('f_mat').value+'\n'+$('f_act').value).matchAll(LINK)];
- linkBox.replaceChildren(...found.map(m=>{const url=m[2]||m[3].replace(/[.,;:!?)]+$/,''),a=el('a',m[1]||url);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}))}
-$('f_mat').oninput=$('f_act').oninput=showLinks;
-['f_mat','f_act'].forEach(id=>$(id).addEventListener('paste',e=>{const t=e.target,url=e.clipboardData.getData('text').trim(),a=t.selectionStart,b=t.selectionEnd,sel=t.value.slice(a,b);
- if(a===b||!/^https?:\/\/\S+$/.test(url)||/[\[\]\n]/.test(sel))return;e.preventDefault();t.setRangeText('['+sel+']('+url+')',a,b,'end');showLinks()}));
-const addRow=el('div');addRow.className='row';const lt=el('input'),lu=el('input'),lb=el('button','Add link');lt.placeholder='Link text';lu.placeholder='Paste web address';lb.type='button';addRow.append(lt,lu,lb);linkBox.before(addRow);
-lb.onclick=()=>{let u=lu.value.trim().replace(/ /g,'%20');if(!u)return;if(!/^https?:\/\//i.test(u))u='https://'+u;const m=$('f_mat'),t=lt.value.trim().replace(/[\[\]]/g,'');m.value+=(m.value?'\n':'')+(t?'['+t+']('+u+')':u);lt.value=lu.value='';showLinks()};
-new MutationObserver(()=>{if($('dlg').open){lt.value=lu.value='';showLinks()}}).observe($('dlg'),{attributes:true,attributeFilter:['open']});
+// Materials and Activities are boxes that can hold real links; they are saved as "[text](url)"
+function link(url,text){const x=el('a',text||url);x.setAttribute('href',url);x.target='_blank';x.rel='noopener noreferrer';x.title=url;return x}
+function read(n){let out='';n.childNodes.forEach(c=>{if(c.nodeType===3)out+=c.data;else if(c.tagName==='BR')out+='\n';
+ else if(c.tagName==='A'){const u=c.getAttribute('href'),t=c.textContent;out+=!t?'':t===u?u:'['+t.replace(/[\[\]\n]/g,' ')+']('+u+')'}
+ else{if(/^(DIV|P)$/.test(c.tagName)&&out&&!out.endsWith('\n'))out+='\n';out+=read(c)}});return out}
+function fill(box,v){box.textContent='';let at=0;for(const m of v.matchAll(LINK)){let url=m[2]||m[3];if(!m[2])url=url.replace(/[.,;:!?)]+$/,'');
+  box.append(v.slice(at,m.index),link(url,m[1]));at=m.index+(m[2]?m[0].length:url.length)}box.append(v.slice(at))}
+['mat','act'].forEach(id=>{const old=$('f_'+id),wrap=el('div'),box=el('div');wrap.className='fl';box.id='f_'+id;box.className='rich';
+ box.setAttribute('contenteditable','plaintext-only');box.setAttribute('role','textbox');box.setAttribute('aria-multiline','true');box.setAttribute('aria-label',old.parentElement.firstChild.textContent);
+ Object.defineProperty(box,'value',{get:()=>read(box).replace(/\n$/,''),set:v=>fill(box,v)});
+ wrap.append(old.parentElement.firstChild.textContent,box);old.parentElement.replaceWith(wrap);
+ box.onclick=e=>{const x=e.target.closest('a');if(x){e.preventDefault();window.open(x.href,'_blank','noopener')}};
+ box.addEventListener('paste',e=>{const url=e.clipboardData.getData('text').trim(),sel=getSelection();if(!/^https?:\/\/\S+$/.test(url)||!sel.rangeCount)return;
+  const r=sel.getRangeAt(0);if(!box.contains(r.commonAncestorContainer))return;e.preventDefault();const x=link(url,sel.toString());r.deleteContents();r.insertNode(x);const sp=document.createTextNode(' ');x.after(sp);sel.collapse(sp,1)})});
+const addRow=el('div');addRow.className='row';const lt=el('input'),lu=el('input'),lb=el('button','Add link');lt.placeholder='Link text';lu.placeholder='Paste web address';lt.setAttribute('aria-label','Link text');lu.setAttribute('aria-label','Web address');lb.type='button';addRow.append(lt,lu,lb);$('f_mat').before(addRow);
+lb.onclick=()=>{let u=lu.value.trim().replace(/ /g,'%20').replace(/\(/g,'%28').replace(/\)/g,'%29');if(!u)return;if(!/^https?:\/\//i.test(u))u='https://'+u;const m=$('f_mat');if(m.value)m.append('\n');m.append(link(u,lt.value.trim().replace(/[\[\]]/g,'')),' ');lt.value=lu.value=''};
+lu.onkeydown=lt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();lb.click()}};
+new MutationObserver(()=>{if($('dlg').open)lt.value=lu.value=''}).observe($('dlg'),{attributes:true,attributeFilter:['open']});
 </script></body></html>
