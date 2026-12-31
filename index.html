@@ -49,14 +49,16 @@ button,input{background:rgba(245,230,195,.8);border-color:rgba(74,53,32,.55)}
 .wrap{border:0;box-shadow:none;padding:0;background:rgba(245,230,195,.55)}
 th,td{border:1px solid rgba(74,53,32,.55)}tr:first-child th{border-bottom:3px double var(--ink);padding:8px}
 @media print{body,.wrap{background:#fff}header::after{display:none}}
+td small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}select{font:inherit;width:100%;padding:7px;background:var(--card);color:var(--ink)}dialog textarea{min-height:90px}
 </style></head><body>
-<header><h1 id="head">Class Planner</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in</button><input id="q" type="search" placeholder="Search lessons"></header>
+<header><h1 id="head">Class Planner</h1><button id="units">By unit</button><button id="prev" aria-label="Previous week">‹</button><button id="today">This week</button><button id="next" aria-label="Next week">›</button><button id="per">Edit periods</button><button id="auth">Sign in</button><button id="imp">Import</button><input id="q" type="search" placeholder="Search lessons"></header>
 <div id="status">Loading…</div><div class="wrap"><table id="grid"></table></div>
 <dialog id="dlg"><b id="dt"></b><div id="fields"></div><datalist id="ul"></datalist>
 <div class="row"><button id="save">Save</button><button id="bump">Bump forward a day</button><button id="del">Delete</button><button id="close">Close</button></div>
 <label>Copy to date<input type="date" id="cd"></label><div class="row"><button id="copy">Copy</button></div></dialog>
 <dialog id="ad"><b>Sign in to your planner</b><label>Email<input id="em" type="email" autocomplete="username"></label><label>Password (6 characters or more)<input id="pw" type="password" autocomplete="current-password"></label>
 <div class="row"><button id="in">Sign in</button><button id="new">Create account</button><button id="forgot">Forgot password</button><button id="ac">Close</button></div><p id="am" role="status"></p></dialog>
+<dialog id="imd"><b>Import from Planbook</b><label>CSV file for one class<input id="file" type="file" accept=".csv"></label><label>Which class is it?<select id="ip"></select></label><p id="im" role="status"></p><div class="row"><button id="igo">Import</button><button id="ic">Close</button></div></dialog>
 <dialog id="pd"><label>Period names, one per line<textarea id="pt" rows="8"></textarea></label><div class="row"><button id="ps">Save</button><button id="pc">Close</button></div></dialog>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
@@ -88,7 +90,7 @@ function render(){
 }
 function open(k){if(!ready)return;cur=k;const [d,p]=k.split('_');$('dt').textContent=short(parse(d))+' · '+(periods()[p]||'');
  F.forEach(f=>$('f_'+f[0]).value=data[k]?.[f[0]]||'');$('cd').value='';$('del').textContent='Delete';$('dlg').showModal()}
-F.forEach(([id,name])=>{const l=el('label',name),i=el(id==='title'||id==='std'||id==='unit'?'input':'textarea');i.id='f_'+id;if(id==='unit'){i.setAttribute('list','ul');i.placeholder='Type a new unit or pick one'}l.append(i);$('fields').append(l)});
+F.forEach(([id,name])=>{const l=el('label',name),i=el(id==='title'||id==='unit'?'input':'textarea');i.id='f_'+id;if(id==='unit'){i.setAttribute('list','ul');i.placeholder='Type a new unit or pick one'}l.append(i);$('fields').append(l)});
 const form=()=>Object.fromEntries(F.map(f=>[f[0],$('f_'+f[0]).value]));
 async function put(k,v){
  try{if(col){v?await col.doc(k).set(v):await col.doc(k).delete()}
@@ -142,4 +144,28 @@ else{
    e=>$('status').textContent='Could not load lessons: '+e.code);
  });
 }
+function parseCSV(t){const R=[];let r=[],f='',q=false;t=t.replace(/^\uFEFF/,'');
+ for(let i=0;i<t.length;i++){const c=t[i];
+  if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;else if(c===','){r.push(f);f=''}else if(c==='\n'){r.push(f);R.push(r);r=[];f=''}else if(c!=='\r')f+=c}
+ if(f||r.length){r.push(f);R.push(r)}return R}
+const tidy=s=>(s||'').replace(/(?:\s*\u00a0){2,}\s*/g,'\n').replace(/\u00a0/g,' ').trim();
+function toLesson(r){
+ const name=tidy(r[1]),obj=tidy(r[2]),act=tidy(r[3]),std=tidy(r[6]);
+ if(!name&&!obj&&!act&&!std)return null;
+ let title=name||act.split('\n')[0]||obj.split('\n')[0];if(title.length>70)title=title.slice(0,67).trim()+'…';
+ const u=name.match(/^(.*?)\s*[-–,:]\s*Day\s*\d+/i);
+ return {title,unit:u?u[1]:'',obj,std,act,mat:'',note:''}}
+const lessonsFrom=t=>parseCSV(t).filter(r=>/^\d{4}-\d{2}-\d{2}$/.test(r[0])).map(r=>[r[0],toLesson(r)]).filter(x=>x[1]);
+$('imp').onclick=()=>{if(!ready||!col){$('status').textContent='Sign in first, then import.';return}
+ $('ip').replaceChildren(...periods().map((n,i)=>{const o=el('option',n);o.value=i;return o}));$('file').value='';$('im').textContent='';$('imd').showModal()};
+$('ic').onclick=()=>$('imd').close();
+$('igo').onclick=async()=>{const file=$('file').files[0];if(!file){$('im').textContent='Choose a CSV file first.';return}
+ $('igo').disabled=true;$('im').textContent='Importing…';
+ try{const all=lessonsFrom(await file.text()),p=$('ip').value,add=all.filter(x=>!data[x[0]+'_'+p]);
+  for(let i=0;i<add.length;i+=100){const b=col.firestore.batch();add.slice(i,i+100).forEach(([d,l])=>b.set(col.doc(d+'_'+p),l));await b.commit()}
+  $('im').textContent=all.length?'Added '+add.length+' lessons. Skipped '+(all.length-add.length)+' already filled.':'No dated lessons found in that file.';
+  if(add.length){start=monday(parse(add[0][0]));byUnit=false;render()}
+ }catch(e){$('im').textContent='Import did not finish: '+(e.code||e.message)}
+ $('igo').disabled=false};
 </script></body></html>
